@@ -43,7 +43,7 @@ bosses, bounty hunting and sea travel.
 2. Run the loader (grabs the latest `dist/BF.lua`):
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Sankeurr/OpenSource-Blox-Fruits-Script/main/dist/BF.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Linh-1205/blox-fruit/refs/heads/main/dist/BF.lua"))()
 ```
 
 > Using the raw loader means you always get the newest version — no need to re-paste anything when
