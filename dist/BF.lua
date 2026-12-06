@@ -1683,7 +1683,11 @@ end
 function M.bestForLevel()
     local list = M.currentList()
     local lv, best = M.playerLevel(), list[1]
-    for _, q in ipairs(list) do if q.level <= lv then best = q else break end end
+    for _, q in ipairs(list) do
+        if not q.kills then   -- skip special quests (Bartilo) so they never win the level pick
+            if q.level <= lv then best = q else break end
+        end
+    end
     return best
 end
 
@@ -1780,9 +1784,17 @@ function M._farmStep(combat, teleport)
     if fr and fr._collect then ffruit, fpart = fr.nearestGroundFruit(M._fruitSkip) end
     if ffruit and fpart and teleport then
         M._collecting = true
+        -- give up on a fruit by elapsed time (fly time + buffer), not by step count:
+        -- a step is 0.5s, so counting steps dropped any far fruit after ~3s.
+        local rec = M._fruitTries[ffruit]
+        if not rec then
+            local h0 = hrp()
+            local d0 = h0 and (h0.Position - fpart.Position).Magnitude or 0
+            rec = { t0 = os.clock(), limit = d0 / ((teleport.config and teleport.config.speed) or 100) + 6 }
+            M._fruitTries[ffruit] = rec
+        end
+        if os.clock() - rec.t0 > rec.limit then M._fruitSkip[ffruit] = true end
         teleport.go(fpart.Position)
-        M._fruitTries[ffruit] = (M._fruitTries[ffruit] or 0) + 1
-        if M._fruitTries[ffruit] > 5 then M._fruitSkip[ffruit] = true end
         task.wait(0.5)
         return
     end
@@ -1805,6 +1817,7 @@ function M._farmStep(combat, teleport)
     end
 
     local target = M.nearestMob(q.mob)
+    if not target then M._target = nil end
     if target and teleport and combat then
         if target ~= M._target then M._target = target end
         local part = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
@@ -1837,8 +1850,14 @@ function M._farmStep(combat, teleport)
             local dist = (h.Position - sp).Magnitude
             if dist > 150 then
                 teleport.go(sp + Vector3.new(0, M.config.heightOffset, 0))
-                -- wait the actual fly time (distance / speed) + buffer, so we attack only once arrived
-                task.wait(math.clamp(dist / ((teleport.config and teleport.config.speed) or 100), 0.3, 90) + 0.4)
+                -- wait the actual fly time (distance / speed) + buffer, so we attack only once arrived.
+                -- Refresh _lastTick while waiting, otherwise the watchdog (4s) restarts the loop mid-flight.
+                local gen = M._farmGen
+                local untilT = os.clock() + math.clamp(dist / ((teleport.config and teleport.config.speed) or 100), 0.3, 90) + 0.4
+                while os.clock() < untilT and M._farmOn and M._farmGen == gen do
+                    M._lastTick = os.clock()
+                    task.wait(0.25)
+                end
             else
                 task.wait(1.2)
             end
@@ -1974,8 +1993,13 @@ function M.setMaterialFarm(on)
         local src = M._matMob or (list[1] and list[1].mob)
         local q = src and entryByMob(list, src)
         if not q then if M._ui then M._ui.notify("Pick a material first") end return end
+        if not M._matActive then M._savedSelected = M.selected end
+        M._matActive = true
         M.selected, M._curKey = q, nil
         if M._ui then M._ui.notify("Material farm: " .. src) end
+    elseif M._matActive then
+        -- restore the quest the user had picked before Material Farm overwrote it
+        M.selected, M._curKey, M._matActive = M._savedSelected, nil, false
     end
     M.setFarm(on)
 end
