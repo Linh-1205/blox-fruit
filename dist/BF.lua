@@ -1116,9 +1116,10 @@ function M.attackPlayersInRange(range)
     for _, ch in ipairs(M.playersInRange(range)) do M.attackOnce(ch) end
 end
 
--- Standalone "Auto attack (mobs)" flies next to the target before hitting: the server only
--- accepts hits from close range, so attacking from far away does nothing.
-local ENGAGE_DIST, ENGAGE_HEIGHT = 12, 6
+-- Standalone "Auto attack (mobs)" flies next to the target before hitting. Servers re-check reach
+-- from their own copy of our position (typical melee reach is 15 studs, 25 at most), so we only
+-- send hits once we are well inside that; hits sent mid-flight are ignored anyway.
+local ENGAGE_DIST, ENGAGE_HEIGHT = 10, 6
 local function farmBusy()
     local f = M._core and M._core.modules.farm
     return f and (f._farmOn or f._nearestOn or f._bossOn)   -- those loops already move the player
@@ -1133,15 +1134,17 @@ function M.setMobAuto(on)
         M._core.spawn(function()
             while M._mobAuto and M._mobGen == gen do
                 local target = M.nearest(M.config.range)
+                local inReach = true
                 if target and not farmBusy() then
                     local tp = M._core.modules.teleport
                     local part = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
                     local h = M.hrp()
                     if tp and part and h and (part.Position - h.Position).Magnitude > ENGAGE_DIST then
                         tp.go(part.Position + Vector3.new(0, ENGAGE_HEIGHT, 0))
+                        inReach = false   -- still flying: wait until we arrive before hitting
                     end
                 end
-                M.attackOnce(target)
+                if inReach then M.attackOnce(target) end
                 task.wait(effDelay())
             end
         end)
