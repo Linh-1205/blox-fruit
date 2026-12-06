@@ -9,6 +9,7 @@ local LP = Players.LocalPlayer
 local M = {}
 M.config = {
     range = 120, delay = 0.15,
+    approach = false,   -- "Auto attack (mobs)": fly next to the mob first (off = hit from where you stand)
     targetPlayers = true, playerRange = 60,
     fast = false,
     auraRange = 60, losCheck = true,
@@ -218,9 +219,8 @@ function M.attackPlayersInRange(range)
     for _, ch in ipairs(M.playersInRange(range)) do M.attackOnce(ch) end
 end
 
--- Standalone "Auto attack (mobs)" flies next to the target before hitting. Servers re-check reach
--- from their own copy of our position (typical melee reach is 15 studs, 25 at most), so we only
--- send hits once we are well inside that; hits sent mid-flight are ignored anyway.
+-- Optional (config.approach): fly next to the target before hitting, for when far hits do nothing.
+-- Off by default: the mob is hit from where you stand, anywhere inside "Attack range".
 local ENGAGE_DIST, ENGAGE_HEIGHT = 10, 6
 local function farmBusy()
     local f = M._core and M._core.modules.farm
@@ -237,13 +237,20 @@ function M.setMobAuto(on)
             while M._mobAuto and M._mobGen == gen do
                 local target = M.nearest(M.config.range)
                 local inReach = true
-                if target and not farmBusy() then
-                    local tp = M._core.modules.teleport
+                if target then
                     local part = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
                     local h = M.hrp()
-                    if tp and part and h and (part.Position - h.Position).Magnitude > ENGAGE_DIST then
-                        tp.go(part.Position + Vector3.new(0, ENGAGE_HEIGHT, 0))
-                        inReach = false   -- still flying: wait until we arrive before hitting
+                    local d = part and h and (part.Position - h.Position).Magnitude
+                    if M.config.approach and d and d > ENGAGE_DIST and not farmBusy() then
+                        local tp = M._core.modules.teleport
+                        if tp then
+                            tp.go(part.Position + Vector3.new(0, ENGAGE_HEIGHT, 0))
+                            inReach = false   -- still flying: wait until we arrive before hitting
+                        end
+                    end
+                    if d and os.clock() - (M._mobLog or 0) > 3 then   -- diagnostics, every 3s at most
+                        M._mobLog = os.clock()
+                        M._core.info("mob attack:", target.Name, ("%.0f studs"):format(d), "hitId", tostring(M.lastHitId))
                     end
                 end
                 if inReach then M.attackOnce(target) end
