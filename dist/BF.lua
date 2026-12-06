@@ -1118,9 +1118,12 @@ end
 
 function M.setMobAuto(on)
     M._mobAuto = on and true or false
+    M._mobGen = (M._mobGen or 0) + 1   -- Farm / Farm 2 / Farm 3 each have this toggle: keep a single loop
+    local gen = M._mobGen
     if M._mobAuto and M._core then
+        M.setupHitId()   -- equip a weapon + make sure a hitId exists; without it every hit is ignored
         M._core.spawn(function()
-            while M._mobAuto do
+            while M._mobAuto and M._mobGen == gen do
                 M.attackOnce(M.nearest(M.config.range))
                 task.wait(effDelay())
             end
