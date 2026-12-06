@@ -1116,6 +1116,14 @@ function M.attackPlayersInRange(range)
     for _, ch in ipairs(M.playersInRange(range)) do M.attackOnce(ch) end
 end
 
+-- Standalone "Auto attack (mobs)" flies next to the target before hitting: the server only
+-- accepts hits from close range, so attacking from far away does nothing.
+local ENGAGE_DIST, ENGAGE_HEIGHT = 12, 6
+local function farmBusy()
+    local f = M._core and M._core.modules.farm
+    return f and (f._farmOn or f._nearestOn or f._bossOn)   -- those loops already move the player
+end
+
 function M.setMobAuto(on)
     M._mobAuto = on and true or false
     M._mobGen = (M._mobGen or 0) + 1   -- Farm / Farm 2 / Farm 3 each have this toggle: keep a single loop
@@ -1124,7 +1132,16 @@ function M.setMobAuto(on)
         M.setupHitId()   -- equip a weapon + make sure a hitId exists; without it every hit is ignored
         M._core.spawn(function()
             while M._mobAuto and M._mobGen == gen do
-                M.attackOnce(M.nearest(M.config.range))
+                local target = M.nearest(M.config.range)
+                if target and not farmBusy() then
+                    local tp = M._core.modules.teleport
+                    local part = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+                    local h = M.hrp()
+                    if tp and part and h and (part.Position - h.Position).Magnitude > ENGAGE_DIST then
+                        tp.go(part.Position + Vector3.new(0, ENGAGE_HEIGHT, 0))
+                    end
+                end
+                M.attackOnce(target)
                 task.wait(effDelay())
             end
         end)
@@ -2081,10 +2098,10 @@ function M.init(Core, UI)
         UI.slider(page, "Height offset", "Studs above the mob", 0, 40, M.config.heightOffset, function(v) M.config.heightOffset = v end)
         UI.toggle(page, "Bring mob", "Stack mobs on one spot under you", false, function(s) M.config.bring = s end)
 
-        UI.toggle(page, "Auto attack (mobs)", "Attack the nearest mob (standalone)", false, function(s)
+        UI.toggle(page, "Auto attack (mobs)", "Fly to the nearest mob in range and attack it (standalone)", false, function(s)
             if combat then combat.setMobAuto(s) end
         end)
-        UI.slider(page, "Attack range", "Mob detection radius", 1, 300, combat and combat.config.range or 120, function(v)
+        UI.slider(page, "Attack range", "Radius to look for mobs (it flies to them)", 1, 300, combat and combat.config.range or 120, function(v)
             if combat then combat.config.range = v end
         end)
 

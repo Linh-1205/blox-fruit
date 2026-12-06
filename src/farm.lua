@@ -683,10 +683,10 @@ function M.init(Core, UI)
         UI.slider(page, "Height offset", "Studs above the mob", 0, 40, M.config.heightOffset, function(v) M.config.heightOffset = v end)
         UI.toggle(page, "Bring mob", "Stack mobs on one spot under you", false, function(s) M.config.bring = s end)
 
-        UI.toggle(page, "Auto attack (mobs)", "Attack the nearest mob (standalone)", false, function(s)
+        UI.toggle(page, "Auto attack (mobs)", "Fly to the nearest mob in range and attack it (standalone)", false, function(s)
             if combat then combat.setMobAuto(s) end
         end)
-        UI.slider(page, "Attack range", "Mob detection radius", 1, 300, combat and combat.config.range or 120, function(v)
+        UI.slider(page, "Attack range", "Radius to look for mobs (it flies to them)", 1, 300, combat and combat.config.range or 120, function(v)
             if combat then combat.config.range = v end
         end)
 
